@@ -2,65 +2,43 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>ورود به سیستم آزمون</title>
+    <title>ورود به آزمون</title>
     <style>
         body { font-family: Tahoma; background: #f4f7f6; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .box { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 300px; text-align: center; }
-        input, button { width: 90%; padding: 10px; margin: 8px 0; border-radius: 6px; border: 1px solid #ccc; font-family: inherit; }
-        button { background: #3498db; color: white; border: none; cursor: pointer; font-weight: bold; }
+        .box { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 300px; text-align: center; }
+        input, button { width: 100%; padding: 12px; margin: 10px 0; border-radius: 8px; border: 1px solid #ccc; font-family: inherit; box-sizing: border-box; }
+        button { background: #3498db; color: white; border: none; cursor: pointer; font-weight: bold; font-size: 16px; }
         button:hover { background: #2980b9; }
-        .hidden { display: none; }
     </style>
 </head>
 <body>
     <div class="box">
         <h2>سیستم آزمون آنلاین</h2>
-        <div id="login-form">
-            <input type="text" id="username" placeholder="نام کاربری">
-            <input type="password" id="password" placeholder="رمز عبور">
-            <button onclick="login()">ورود</button>
-            <button onclick="showRegister()" style="background: #2ecc71;">ثبت‌نام</button>
-        </div>
-        <div id="register-form" class="hidden">
-            <input type="text" id="reg-username" placeholder="نام کاربری جدید">
-            <input type="password" id="reg-password" placeholder="رمز عبور جدید">
-            <button onclick="register()">ثبت‌نام</button>
-            <button onclick="showLogin()" style="background: #e74c3c;">بازگشت</button>
-        </div>
+        <p style="color:#777; font-size:14px;">برای شروع، نام خود را وارد کنید.</p>
+        <input type="text" id="username" placeholder="نام و نام خانوادگی">
+        <button onclick="join()">ورود به آزمون</button>
     </div>
 
     <script>
-        function showRegister() {
-            document.getElementById('login-form').classList.add('hidden');
-            document.getElementById('register-form').classList.remove('hidden');
-        }
-        function showLogin() {
-            document.getElementById('register-form').classList.add('hidden');
-            document.getElementById('login-form').classList.remove('hidden');
+        // اگر قبلا وارد شده بود، مستقیم برود
+        if (localStorage.getItem('token')) {
+            window.location.href = '/player';
         }
 
-        function register() {
-            const u = document.getElementById('reg-username').value;
-            const p = document.getElementById('reg-password').value;
-            const fd = new FormData(); fd.append('username', u); fd.append('password', p);
-            fetch('/api/register', { method: 'POST', body: fd }).then(res => res.json()).then(data => {
-                if(data.error) alert(data.error);
-                else { alert("ثبت‌نام موفق! حالا وارد شوید."); showLogin(); }
-            });
-        }
-
-        function login() {
-            const u = document.getElementById('username').value;
-            const p = document.getElementById('password').value;
-            const fd = new FormData(); fd.append('username', u); fd.append('password', p);
-            fetch('/api/login', { method: 'POST', body: fd }).then(res => res.json()).then(data => {
-                if(data.error) alert(data.error);
-                else {
+        function join() {
+            const name = document.getElementById('username').value.trim();
+            if (!name) return alert("لطفاً نام خود را وارد کنید.");
+            
+            const fd = new FormData(); 
+            fd.append('name', name);
+            
+            fetch('/api/join', { method: 'POST', body: fd })
+                .then(res => res.json())
+                .then(data => {
                     localStorage.setItem('token', data.token);
-                    if(data.is_admin) window.location.href = '/admin';
-                    else window.location.href = '/player';
-                }
-            });
+                    localStorage.setItem('name', data.name);
+                    window.location.href = '/player';
+                });
         }
     </script>
 </body>
