@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>آزمون‌های من</title>
+    <style>
+        body { font-family: Tahoma; background: #f4f7f6; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .card { background: white; padding: 20px; border-radius: 10px; margin-bottom: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        button { background: #27ae60; color: white; padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; width: 100%; margin-top: 10px; }
+        button.pdf-btn { background: #e67e22; text-decoration: none; display: block; text-align: center; margin-bottom: 15px; }
+        .question { margin-bottom: 20px; background: #f9f9f9; padding: 15px; border-radius: 8px; border: 1px solid #eee; }
+        .option { display: block; margin: 5px 0; cursor: pointer; padding: 8px; border-radius: 4px; }
+        .option:hover { background: #e8f4f8; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>سیستم آزمون آنلاین</h2>
+        <div id="quizzes-list"></div>
+        <div id="exam-area" style="display:none;"></div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/';
+
+        fetch(`/api/quizzes?token=${token}`).then(res => res.json()).then(quizzes => {
+            const list = document.getElementById('quizzes-list');
+            if(quizzes.length === 0) list.innerHTML = '<p>هیچ آزمونی وجود ندارد.</p>';
+            quizzes.forEach(q => {
+                list.innerHTML += `<div class="card"><h3>${q.title}</h3><button onclick="startQuiz(${q.id})">شروع آزمون</button></div>`;
+            });
+        });
+
+        let currentQuestions = [];
+
+        function startQuiz(id) {
+            fetch(`/api/quiz/${id}?token=${token}`).then(res => res.json()).then(data => {
+                currentQuestions = data.questions;
+                document.getElementById('quizzes-list').style.display = 'none';
+                document.getElementById('exam-area').style.display = 'block';
+                
+                let html = `<div class="card"><h2>${data.title}</h2>`;
+                
+                // اگر فایل PDF داشت، دکمه دانلود/مشاهده را نشان بده
+                if(data.pdf_url) {
+                    html += `<a href="${data.pdf_url}" target="_blank" class="pdf-btn">📄 مشاهده فایل PDF آزمون</a>`;
+                }
+                
+                data.questions.forEach(q => {
+                    html += `<div class="question"><strong>${q.text}</strong>`;
+                    q.options.forEach((opt, idx) => {
+                        html += `<label class="option"><input type="radio" name="q_${q.id}" value="${idx}"> ${opt}</label>`;
+                    });
+                    html += `</div>`;
+                });
+                html += `<button onclick="submitExam(${id})">پایان و ثبت پاسخ‌ها</button></div>`;
+                document.getElementById('exam-area').innerHTML = html;
+            });
+        }
+
+        function submitExam(id) {
+            let answers = {};
+            currentQuestions.forEach(q => {
+                const selected = document.querySelector(`input[name="q_${q.id}"]:checked`);
+                if (selected) answers[q.id] = parseInt(selected.value);
+            });
+
+            const fd = new FormData();
+            fd.append('answers_json', JSON.stringify(answers));
+            
+            fetch(`/api/submit/${id}?token=${token}`, { method: 'POST', body: fd }).then(res => res.json()).then(data => {
+                alert(`آزمون ثبت شد. امتیاز شما: ${data.score}`);
+                window.location.reload();
+            });
+        }
+    </script>
+</body>
+</html>

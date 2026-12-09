@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>پنل مدیریت آزمون</title>
+    <style>
+        body { font-family: Tahoma; background: #2c3e50; color: white; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .card { background: #34495e; padding: 20px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        h2 { color: #3498db; border-bottom: 1px solid #4a627a; padding-bottom: 10px; }
+        input, textarea, button, select { padding: 10px; margin: 5px 0; border-radius: 6px; border: none; box-sizing: border-box; font-family: inherit; font-size: 14px; }
+        input[type="text"], textarea { width: 100%; }
+        button { background: #3498db; color: white; cursor: pointer; font-weight: bold; width: 100%; transition: 0.3s; }
+        button:hover { background: #2980b9; }
+        button.success { background: #27ae60; }
+        .flex-row { display: flex; gap: 10px; }
+        .flex-row > * { flex: 1; }
+        .option-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .option-row input[type="radio"] { transform: scale(1.5); cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; border-bottom: 1px solid #4a627a; text-align: right; }
+        th { background: #1a252f; color: #3498db; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>پنل مدیریت آزمون</h1>
+
+        <!-- ساخت آزمون -->
+        <div class="card">
+            <h2>ایجاد آزمون جدید</h2>
+            <input type="text" id="q-title" placeholder="عنوان آزمون (مثلاً آزمون ریاضی فصل ۱)">
+            <label style="margin-top:10px; display:block;">آپلود فایل PDF (اختیاری):</label>
+            <input type="file" id="q-pdf" accept=".pdf" style="background: #fff; color: #000; padding: 5px;">
+        </div>
+
+        <!-- فرم ساخت سوال -->
+        <div class="card">
+            <h2>افزودن سوال</h2>
+            <textarea id="q-text" rows="2" placeholder="متن سوال را اینجا بنویسید..."></textarea>
+            <div class="flex-row">
+                <input type="text" id="opt-1" placeholder="گزینه ۱">
+                <input type="text" id="opt-2" placeholder="گزینه ۲">
+            </div>
+            <div class="flex-row">
+                <input type="text" id="opt-3" placeholder="گزینه ۳">
+                <input type="text" id="opt-4" placeholder="گزینه ۴">
+            </div>
+            <div style="margin: 10px 0; display:flex; align-items:center; gap:10px;">
+                <span>گزینه صحیح:</span>
+                <select id="q-correct" style="padding:5px;">
+                    <option value="0">گزینه ۱</option>
+                    <option value="1">گزینه ۲</option>
+                    <option value="2">گزینه ۳</option>
+                    <option value="3">گزینه ۴</option>
+                </select>
+            </div>
+            <button class="success" onclick="addQuestion()">➕ افزودن به لیست سوالات</button>
+            <div id="questions-list" style="margin-top: 15px; background: #2c3e50; padding: 10px; border-radius: 6px;"></div>
+            
+            <button style="margin-top:20px; background:#e67e22;" onclick="saveQuiz()">💾 ذخیره نهایی آزمون</button>
+        </div>
+
+        <!-- نتایج -->
+        <div class="card">
+            <h2>نتایج دانش‌آموزان</h2>
+            <table>
+                <thead><tr><th>دانش‌آموز</th><th>آزمون</th><th>نمره</th><th>غلط/درست</th><th>عملیات</th></tr></thead>
+                <tbody id="results-table"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/';
+        let tempQuestions = [];
+
+        function addQuestion() {
+            const text = document.getElementById('q-text').value;
+            const opts = [
+                document.getElementById('opt-1').value,
+                document.getElementById('opt-2').value,
+                document.getElementById('opt-3').value,
+                document.getElementById('opt-4').value
+            ];
+            const correct = parseInt(document.getElementById('q-correct').value);
+
+            if (!text || opts.some(o => !o)) return alert("لطفاً متن سوال و هر ۴ گزینه را پر کنید.");
+
+            tempQuestions.push({ id: tempQuestions.length + 1, text: text, options: opts, correct: correct });
+            
+            // پاک کردن فرم
+            document.getElementById('q-text').value = '';
+            document.getElementById('opt-1').value = '';
+            document.getElementById('opt-2').value = '';
+            document.getElementById('opt-3').value = '';
+            document.getElementById('opt-4').value = '';
+            
+            renderList();
+        }
+
+        function renderList() {
+            const list = document.getElementById('questions-list');
+            list.innerHTML = tempQuestions.map((q, i) => `<div>${i+1}. ${q.text} <button style="width:auto; background:#c0392b; padding:2px 8px;" onclick="removeQ(${i})">حذف</button></div>`).join('');
+        }
+
+        function removeQ(idx) {
+            tempQuestions.splice(idx, 1);
+            renderList();
+        }
+
+        function saveQuiz() {
+            const title = document.getElementById('q-title').value;
+            const pdfFile = document.getElementById('q-pdf').files[0];
+            if (!title || tempQuestions.length === 0) return alert("عنوان آزمون و حداقل یک سوال الزامی است.");
+
+            const fd = new FormData();
+            fd.append('title', title);
+            fd.append('token', token);
+            fd.append('questions_json', JSON.stringify(tempQuestions));
+            if (pdfFile) fd.append('pdf_file', pdfFile);
+
+            fetch('/api/admin/create_quiz', { method: 'POST', body: fd }).then(res => {
+                if(res.ok) {
+                    alert("آزمون با موفقیت ساخته شد!");
+                    document.getElementById('q-title').value = '';
+                    document.getElementById('q-pdf').value = '';
+                    tempQuestions = [];
+                    renderList();
+                } else alert("خطا در ساخت آزمون.");
+            });
+        }
+
+        function loadResults() {
+            fetch(`/api/admin/results?token=${token}`).then(res => res.json()).then(data => {
+                document.getElementById('results-table').innerHTML = data.map(r => `
+                    <tr>
+                        <td>${r.username}</td>
+                        <td>${r.quiz}</td>
+                        <td>${r.score}</td>
+                        <td>${r.correct} / ${r.wrong}</td>
+                        <td>
+                            ${!r.is_approved ? `<button style="width:auto; background:#e67e22; padding:5px 10px;" onclick="approve(${r.id}, ${r.score})">تایید</button>` : '✅ تایید'}
+                            <button style="width:auto; background:#3498db; padding:5px 10px;" onclick='showDetails(${JSON.stringify(r.details)})'>جزئیات</button>
+                        </td>
+                    </tr>
+                `).join('');
+            });
+        }
+
+        function approve(id, currentScore) {
+            const newScore = prompt("نمره نهایی را وارد کنید:", currentScore);
+            if (newScore !== null) {
+                const fd = new FormData();
+                fd.append('result_id', id); fd.append('score', newScore); fd.append('token', token);
+                fetch('/api/admin/approve_result', { method: 'POST', body: fd }).then(() => loadResults());
+            }
+        }
+
+        function showDetails(details) {
+            let msg = "جزئیات پاسخ‌ها:\n\n";
+            details.forEach(d => {
+                msg += `سوال: ${d.question}\nپاسخ شما: ${d.user_answer}\nپاسخ درست: ${d.correct_answer}\nوضعیت: ${d.is_correct ? '✅ درست' : '❌ غلط'}\n\n`;
+            });
+            alert(msg);
+        }
+
+        setInterval(loadResults, 5000);
+        loadResults();
+    </script>
+</body>
+</html>
