@@ -16,14 +16,17 @@
 </head>
 <body>
     <div class="container">
-        <h2>سیستم آزمون آنلاین</h2>
+        <h2 id="welcome-msg">سیستم آزمون آنلاین</h2>
         <div id="quizzes-list"></div>
         <div id="exam-area" style="display:none;"></div>
     </div>
 
     <script>
         const token = localStorage.getItem('token');
-        if (!token) window.location.href = '/';
+        const userName = localStorage.getItem('name');
+        
+        if (!token || !userName) window.location.href = '/';
+        document.getElementById('welcome-msg').innerText = `سلام ${userName}! به سیستم آزمون خوش آمدید.`;
 
         fetch(`/api/quizzes?token=${token}`).then(res => res.json()).then(quizzes => {
             const list = document.getElementById('quizzes-list');
@@ -42,12 +45,9 @@
                 document.getElementById('exam-area').style.display = 'block';
                 
                 let html = `<div class="card"><h2>${data.title}</h2>`;
-                
-                // اگر فایل PDF داشت، دکمه دانلود/مشاهده را نشان بده
                 if(data.pdf_url) {
                     html += `<a href="${data.pdf_url}" target="_blank" class="pdf-btn">📄 مشاهده فایل PDF آزمون</a>`;
                 }
-                
                 data.questions.forEach(q => {
                     html += `<div class="question"><strong>${q.text}</strong>`;
                     q.options.forEach((opt, idx) => {
