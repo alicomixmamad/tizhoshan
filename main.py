@@ -4,13 +4,17 @@ import uuid
 import shutil
 from datetime import datetime
 from fastapi import FastAPI, Request, Form, Depends, HTTPException, UploadFile, File
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, Column, Integer, String, Boolean, ForeignKey, Text, DateTime
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from passlib.hash import pbkdf2_sha256
 import uvicorn
+
+# ==================== رمز مخفی ادمین ====================
+# شما می‌توانید این رمز را به هر چیزی که می‌خواهید تغییر دهید
+SECRET_ADMIN_CODE = "123456" 
 
 # ==================== تنظیمات ====================
 DATABASE_URL = "sqlite:///./quiz.db"
@@ -38,8 +42,8 @@ class Quiz(Base):
     __tablename__ = "quizzes"
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String)
-    pdf_path = Column(String, nullable=True) # مسیر فایل PDF
-    questions = Column(Text) # JSON string
+    pdf_path = Column(String, nullable=True)
+    questions = Column(Text)
     is_active = Column(Boolean, default=True)
 
 class Result(Base):
@@ -83,6 +87,30 @@ async def login(username: str = Form(...), password: str = Form(...), db=Depends
     sessions[token] = {"user_id": user.id, "is_admin": user.is_admin}
     return {"status": "ok", "token": token, "is_admin": user.is_admin}
 
+# ==================== مسیر مخفی ادمین ====================
+@app.get("/secret-admin", response_class=HTMLResponse)
+async def secret_admin_page(request: Request):
+    # یک صفحه ساده برای وارد کردن رمز
+    return HTMLResponse("""
+    <html dir="rtl"><body style="font-family:Tahoma; text-align:center; padding:50px;">
+        <h2>ورود به پنل مدیریت</h2>
+        <form action="/secret-admin" method="post">
+            <input type="password" name="code" placeholder="رمز ادمین" style="padding:10px; font-size:16px;">
+            <button type="submit" style="padding:10px 20px; font-size:16px; background:#3498db; color:white; border:none; cursor:pointer;">ورود</button>
+        </form>
+    </body></html>
+    """)
+
+@app.post("/secret-admin")
+async def secret_admin_login(code: str = Form(...)):
+    if code == SECRET_ADMIN_CODE:
+        # ساخت یک توکن ادمین موقت
+        token = str(uuid.uuid4())
+        sessions[token] = {"user_id": -1, "is_admin": True} # -1 یعنی ادمین مخفی
+        # هدایت به پنل ادمین با توکن در آدرس
+        return RedirectResponse(url=f"/admin?token={token}", status_code=303)
+    return HTMLResponse("<h2 style='color:red; text-align:center;'>رمز اشتباه است!</h2>", status_code=401)
+
 @app.get("/api/quizzes")
 async def get_quizzes(token: str, db=Depends(get_db)):
     if token not in sessions: raise HTTPException(status_code=401)
@@ -119,23 +147,14 @@ async def submit_quiz(quiz_id: int, token: str, answers_json: str = Form(...), d
     db.commit()
     return {"status": "ok", "score": score}
 
-# ==================== API های ادمین ====================
 @app.post("/api/admin/create_quiz")
-async def create_quiz(
-    title: str = Form(...), 
-    token: str = Form(...), 
-    questions_json: str = Form(...), 
-    pdf_file: UploadFile = File(None), # فایل PDF اختیاری است
-    db=Depends(get_db)
-):
+async def create_quiz(title: str = Form(...), token: str = Form(...), questions_json: str = Form(...), pdf_file: UploadFile = File(None), db=Depends(get_db)):
     if token not in sessions or not sessions[token]["is_admin"]: raise HTTPException(status_code=403)
-    
     pdf_filename = None
     if pdf_file and pdf_file.filename:
         pdf_filename = f"{uuid.uuid4()}_{pdf_file.filename}"
         with open(f"uploads/{pdf_filename}", "wb") as buffer:
             shutil.copyfileobj(pdf_file.file, buffer)
-            
     db.add(Quiz(title=title, questions=questions_json, pdf_path=pdf_filename))
     db.commit()
     return {"status": "ok"}
@@ -144,7 +163,7 @@ async def create_quiz(
 async def get_all_results(token: str, db=Depends(get_db)):
     if token not in sessions or not sessions[token]["is_admin"]: raise HTTPException(status_code=403)
     results = db.query(Result).all()
-    return [{"id": r.id, "username": db.query(User).get(r.user_id).username, "quiz": db.query(Quiz).get(r.quiz_id).title, "score": r.score, "correct": r.total_correct, "wrong": r.total_wrong, "is_approved": r.is_approved, "details": json.loads(r.answers_json)} for r in results]
+    return [{"id": r.id, "username": db.query(User).get(r.user_id).username if r.user_id != -1 else "ادمین", "quiz": db.query(Quiz).get(r.quiz_id).title, "score": r.score, "correct": r.total_correct, "wrong": r.total_wrong, "is_approved": r.is_approved, "details": json.loads(r.answers_json)} for r in results]
 
 @app.post("/api/admin/approve_result")
 async def approve_result(result_id: int = Form(...), score: int = Form(...), token: str = Form(...), db=Depends(get_db)):
