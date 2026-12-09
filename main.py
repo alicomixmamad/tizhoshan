@@ -9,16 +9,21 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, Column, Integer, String, Boolean, ForeignKey, Text, DateTime
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
-from passlib.hash import pbkdf2_sha256
 import uvicorn
 
 # ==================== رمز مخفی ادمین ====================
-# شما می‌توانید این رمز را به هر چیزی که می‌خواهید تغییر دهید
 SECRET_ADMIN_CODE = "123456" 
 
-# ==================== تنظیمات ====================
-DATABASE_URL = "sqlite:///./quiz.db"
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+# ==================== تنظیمات دیتابیس ====================
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL:
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+    engine = create_engine(DATABASE_URL)
+else:
+    DATABASE_URL = "sqlite:///./quiz.db"
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -34,9 +39,9 @@ def get_db():
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String, unique=True, index=True)
-    password_hash = Column(String)
-    is_admin = Column(Boolean, default=False)
+    username = Column(String, unique=True, index=True) # فقط نام
+    # password_hash حذف شد
+    # is_admin حذف شد (ادمین فقط با رمز مخفی وارد می‌شود)
 
 class Quiz(Base):
     __tablename__ = "quizzes"
@@ -70,27 +75,25 @@ sessions = {}
 async def index(request: Request):
     return templates.TemplateResponse(request=request, name="index.html", context={})
 
-@app.post("/api/register")
-async def register(username: str = Form(...), password: str = Form(...), db=Depends(get_db)):
-    if db.query(User).filter(User.username == username).first():
-        return {"error": "نام کاربری تکراری است."}
-    db.add(User(username=username, password_hash=pbkdf2_sha256.hash(password)))
-    db.commit()
-    return {"status": "ok"}
-
-@app.post("/api/login")
-async def login(username: str = Form(...), password: str = Form(...), db=Depends(get_db)):
-    user = db.query(User).filter(User.username == username).first()
-    if not user or not pbkdf2_sha256.verify(password, user.password_hash):
-        return {"error": "نام کاربری یا رمز اشتباه است."}
+# ==================== ورود ساده (فقط با اسم) ====================
+@app.post("/api/join")
+async def join(name: str = Form(...), db=Depends(get_db)):
+    # چک میکنیم اگر کاربری با این اسم قبلا بوده، همان را برگردان
+    user = db.query(User).filter(User.username == name).first()
+    if not user:
+        user = User(username=name)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    
+    # یک توکن برای این کاربر می‌سازیم
     token = str(uuid.uuid4())
-    sessions[token] = {"user_id": user.id, "is_admin": user.is_admin}
-    return {"status": "ok", "token": token, "is_admin": user.is_admin}
+    sessions[token] = {"user_id": user.id, "username": user.username}
+    return {"status": "ok", "token": token, "name": user.username, "user_id": user.id}
 
 # ==================== مسیر مخفی ادمین ====================
 @app.get("/secret-admin", response_class=HTMLResponse)
 async def secret_admin_page(request: Request):
-    # یک صفحه ساده برای وارد کردن رمز
     return HTMLResponse("""
     <html dir="rtl"><body style="font-family:Tahoma; text-align:center; padding:50px;">
         <h2>ورود به پنل مدیریت</h2>
@@ -104,13 +107,12 @@ async def secret_admin_page(request: Request):
 @app.post("/secret-admin")
 async def secret_admin_login(code: str = Form(...)):
     if code == SECRET_ADMIN_CODE:
-        # ساخت یک توکن ادمین موقت
         token = str(uuid.uuid4())
-        sessions[token] = {"user_id": -1, "is_admin": True} # -1 یعنی ادمین مخفی
-        # هدایت به پنل ادمین با توکن در آدرس
+        sessions[token] = {"user_id": -1, "is_admin": True}
         return RedirectResponse(url=f"/admin?token={token}", status_code=303)
     return HTMLResponse("<h2 style='color:red; text-align:center;'>رمز اشتباه است!</h2>", status_code=401)
 
+# ==================== API های آزمون ====================
 @app.get("/api/quizzes")
 async def get_quizzes(token: str, db=Depends(get_db)):
     if token not in sessions: raise HTTPException(status_code=401)
@@ -147,9 +149,10 @@ async def submit_quiz(quiz_id: int, token: str, answers_json: str = Form(...), d
     db.commit()
     return {"status": "ok", "score": score}
 
+# ==================== API های ادمین ====================
 @app.post("/api/admin/create_quiz")
 async def create_quiz(title: str = Form(...), token: str = Form(...), questions_json: str = Form(...), pdf_file: UploadFile = File(None), db=Depends(get_db)):
-    if token not in sessions or not sessions[token]["is_admin"]: raise HTTPException(status_code=403)
+    if token not in sessions or not sessions[token].get("is_admin"): raise HTTPException(status_code=403)
     pdf_filename = None
     if pdf_file and pdf_file.filename:
         pdf_filename = f"{uuid.uuid4()}_{pdf_file.filename}"
@@ -161,13 +164,22 @@ async def create_quiz(title: str = Form(...), token: str = Form(...), questions_
 
 @app.get("/api/admin/results")
 async def get_all_results(token: str, db=Depends(get_db)):
-    if token not in sessions or not sessions[token]["is_admin"]: raise HTTPException(status_code=403)
+    if token not in sessions or not sessions[token].get("is_admin"): raise HTTPException(status_code=403)
     results = db.query(Result).all()
-    return [{"id": r.id, "username": db.query(User).get(r.user_id).username if r.user_id != -1 else "ادمین", "quiz": db.query(Quiz).get(r.quiz_id).title, "score": r.score, "correct": r.total_correct, "wrong": r.total_wrong, "is_approved": r.is_approved, "details": json.loads(r.answers_json)} for r in results]
+    output = []
+    for r in results:
+        u = db.query(User).get(r.user_id)
+        q = db.query(Quiz).get(r.quiz_id)
+        output.append({
+            "id": r.id, "username": u.username if u else "ناشناس", "quiz": q.title if q else "حذف شده", 
+            "score": r.score, "correct": r.total_correct, "wrong": r.total_wrong, 
+            "is_approved": r.is_approved, "details": json.loads(r.answers_json)
+        })
+    return output
 
 @app.post("/api/admin/approve_result")
 async def approve_result(result_id: int = Form(...), score: int = Form(...), token: str = Form(...), db=Depends(get_db)):
-    if token not in sessions or not sessions[token]["is_admin"]: raise HTTPException(status_code=403)
+    if token not in sessions or not sessions[token].get("is_admin"): raise HTTPException(status_code=403)
     res = db.query(Result).get(result_id)
     if res: res.score = score; res.is_approved = True; db.commit()
     return {"status": "ok"}
