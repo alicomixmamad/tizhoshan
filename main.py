@@ -8,14 +8,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, Column, Integer, String, Boolean, ForeignKey, Text, DateTime
-from sqlalchemy.orm import declarative_base, sessionmaker, relationship
+from sqlalchemy.orm import declarative_base, sessionmaker
 import uvicorn
 
-# ==================== رمز مخفی ادمین ====================
+# ==================== تنظیمات ====================
 SECRET_ADMIN_CODE = "123456" 
-
-# ==================== تنظیمات دیتابیس ====================
 DATABASE_URL = os.getenv("DATABASE_URL")
+
 if DATABASE_URL:
     if DATABASE_URL.startswith("postgres://"):
         DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
@@ -35,13 +34,11 @@ def get_db():
     try: yield db
     finally: db.close()
 
-# ==================== مدل‌های دیتابیس ====================
+# ==================== مدل‌ها ====================
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String, unique=True, index=True) # فقط نام
-    # password_hash حذف شد
-    # is_admin حذف شد (ادمین فقط با رمز مخفی وارد می‌شود)
+    username = Column(String, unique=True, index=True)
 
 class Quiz(Base):
     __tablename__ = "quizzes"
@@ -49,6 +46,7 @@ class Quiz(Base):
     title = Column(String)
     pdf_path = Column(String, nullable=True)
     questions = Column(Text)
+    duration_minutes = Column(Integer, default=10) # زمان آزمون
     is_active = Column(Boolean, default=True)
 
 class Result(Base):
@@ -65,7 +63,6 @@ class Result(Base):
 
 Base.metadata.create_all(bind=engine)
 
-# ==================== اپلیکیشن ====================
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
@@ -75,23 +72,18 @@ sessions = {}
 async def index(request: Request):
     return templates.TemplateResponse(request=request, name="index.html", context={})
 
-# ==================== ورود ساده (فقط با اسم) ====================
 @app.post("/api/join")
 async def join(name: str = Form(...), db=Depends(get_db)):
-    # چک میکنیم اگر کاربری با این اسم قبلا بوده، همان را برگردان
     user = db.query(User).filter(User.username == name).first()
     if not user:
         user = User(username=name)
         db.add(user)
         db.commit()
         db.refresh(user)
-    
-    # یک توکن برای این کاربر می‌سازیم
     token = str(uuid.uuid4())
     sessions[token] = {"user_id": user.id, "username": user.username}
-    return {"status": "ok", "token": token, "name": user.username, "user_id": user.id}
+    return {"status": "ok", "token": token, "name": user.username}
 
-# ==================== مسیر مخفی ادمین ====================
 @app.get("/secret-admin", response_class=HTMLResponse)
 async def secret_admin_page(request: Request):
     return HTMLResponse("""
@@ -112,12 +104,11 @@ async def secret_admin_login(code: str = Form(...)):
         return RedirectResponse(url=f"/admin?token={token}", status_code=303)
     return HTMLResponse("<h2 style='color:red; text-align:center;'>رمز اشتباه است!</h2>", status_code=401)
 
-# ==================== API های آزمون ====================
 @app.get("/api/quizzes")
 async def get_quizzes(token: str, db=Depends(get_db)):
     if token not in sessions: raise HTTPException(status_code=401)
     quizzes = db.query(Quiz).filter(Quiz.is_active == True).all()
-    return [{"id": q.id, "title": q.title, "has_pdf": bool(q.pdf_path)} for q in quizzes]
+    return [{"id": q.id, "title": q.title, "duration": q.duration_minutes} for q in quizzes]
 
 @app.get("/api/quiz/{quiz_id}")
 async def get_quiz(quiz_id: int, token: str, db=Depends(get_db)):
@@ -125,7 +116,12 @@ async def get_quiz(quiz_id: int, token: str, db=Depends(get_db)):
     quiz = db.query(Quiz).get(quiz_id)
     q_data = json.loads(quiz.questions)
     safe_q = [{"id": q["id"], "text": q["text"], "options": q["options"]} for q in q_data]
-    return {"title": quiz.title, "pdf_url": f"/uploads/{quiz.pdf_path}" if quiz.pdf_path else None, "questions": safe_q}
+    return {
+        "title": quiz.title, 
+        "pdf_url": f"/uploads/{quiz.pdf_path}" if quiz.pdf_path else None, 
+        "questions": safe_q,
+        "duration": quiz.duration_minutes
+    }
 
 @app.post("/api/submit/{quiz_id}")
 async def submit_quiz(quiz_id: int, token: str, answers_json: str = Form(...), db=Depends(get_db)):
@@ -141,24 +137,25 @@ async def submit_quiz(quiz_id: int, token: str, answers_json: str = Form(...), d
         if is_correct: score += 10; correct_count += 1
         else: wrong_count += 1
         details.append({
-            "question": q["text"], "user_answer": q["options"][ans] if ans != -1 else "بی‌پاسخ",
-            "correct_answer": q["options"][q["correct"]], "is_correct": is_correct
+            "question": q["text"], 
+            "user_answer": q["options"][ans] if ans != -1 else "بی‌پاسخ",
+            "correct_answer": q["options"][q["correct"]], 
+            "is_correct": is_correct
         })
         
     db.add(Result(user_id=user_id, quiz_id=quiz_id, score=score, total_correct=correct_count, total_wrong=wrong_count, answers_json=json.dumps(details, ensure_ascii=False)))
     db.commit()
     return {"status": "ok", "score": score}
 
-# ==================== API های ادمین ====================
 @app.post("/api/admin/create_quiz")
-async def create_quiz(title: str = Form(...), token: str = Form(...), questions_json: str = Form(...), pdf_file: UploadFile = File(None), db=Depends(get_db)):
+async def create_quiz(title: str = Form(...), token: str = Form(...), questions_json: str = Form(...), duration: int = Form(...), pdf_file: UploadFile = File(None), db=Depends(get_db)):
     if token not in sessions or not sessions[token].get("is_admin"): raise HTTPException(status_code=403)
     pdf_filename = None
     if pdf_file and pdf_file.filename:
         pdf_filename = f"{uuid.uuid4()}_{pdf_file.filename}"
         with open(f"uploads/{pdf_filename}", "wb") as buffer:
             shutil.copyfileobj(pdf_file.file, buffer)
-    db.add(Quiz(title=title, questions=questions_json, pdf_path=pdf_filename))
+    db.add(Quiz(title=title, questions=questions_json, pdf_path=pdf_filename, duration_minutes=duration))
     db.commit()
     return {"status": "ok"}
 
