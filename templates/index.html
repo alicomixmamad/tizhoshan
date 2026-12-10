@@ -20,24 +20,18 @@
     </div>
 
     <script>
-        // اگر قبلا وارد شده بود، مستقیم برود
-        if (localStorage.getItem('token')) {
-            window.location.href = '/player';
-        }
-
         function join() {
             const name = document.getElementById('username').value.trim();
             if (!name) return alert("لطفاً نام خود را وارد کنید.");
             
-            const fd = new FormData(); 
-            fd.append('name', name);
+            const fd = new FormData(); fd.append('name', name);
             
             fetch('/api/join', { method: 'POST', body: fd })
                 .then(res => res.json())
                 .then(data => {
                     localStorage.setItem('token', data.token);
                     localStorage.setItem('name', data.name);
-                    window.location.href = '/player';
+                    window.location.replace('/player'); // استفاده از replace به جای href برای جلوگیری از حلقه
                 });
         }
     </script>
