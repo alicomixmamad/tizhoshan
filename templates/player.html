@@ -12,6 +12,7 @@
         .question { margin-bottom: 20px; background: #f9f9f9; padding: 15px; border-radius: 8px; border: 1px solid #eee; }
         .option { display: block; margin: 5px 0; cursor: pointer; padding: 8px; border-radius: 4px; }
         .option:hover { background: #e8f4f8; }
+        .timer-box { background: #e74c3c; color: white; padding: 15px; text-align: center; font-size: 24px; font-weight: bold; border-radius: 8px; margin-bottom: 20px; position: sticky; top: 0; z-index: 100; }
     </style>
 </head>
 <body>
@@ -25,29 +26,35 @@
         const token = localStorage.getItem('token');
         const userName = localStorage.getItem('name');
         
-        if (!token || !userName) window.location.href = '/';
-        document.getElementById('welcome-msg').innerText = `سلام ${userName}! به سیستم آزمون خوش آمدید.`;
+        if (!token || !userName) {
+            window.location.replace('/');
+        } else {
+            document.getElementById('welcome-msg').innerText = `سلام ${userName}! به سیستم آزمون خوش آمدید.`;
+        }
 
         fetch(`/api/quizzes?token=${token}`).then(res => res.json()).then(quizzes => {
             const list = document.getElementById('quizzes-list');
             if(quizzes.length === 0) list.innerHTML = '<p>هیچ آزمونی وجود ندارد.</p>';
             quizzes.forEach(q => {
-                list.innerHTML += `<div class="card"><h3>${q.title}</h3><button onclick="startQuiz(${q.id})">شروع آزمون</button></div>`;
+                list.innerHTML += `<div class="card"><h3>${q.title}</h3><p>زمان آزمون: ${q.duration} دقیقه</p><button onclick="startQuiz(${q.id}, ${q.duration})">شروع آزمون</button></div>`;
             });
         });
 
         let currentQuestions = [];
+        let timerInterval = null;
+        let examId = null;
 
-        function startQuiz(id) {
+        function startQuiz(id, duration) {
+            examId = id;
             fetch(`/api/quiz/${id}?token=${token}`).then(res => res.json()).then(data => {
                 currentQuestions = data.questions;
                 document.getElementById('quizzes-list').style.display = 'none';
                 document.getElementById('exam-area').style.display = 'block';
                 
-                let html = `<div class="card"><h2>${data.title}</h2>`;
-                if(data.pdf_url) {
-                    html += `<a href="${data.pdf_url}" target="_blank" class="pdf-btn">📄 مشاهده فایل PDF آزمون</a>`;
-                }
+                let html = `<div class="timer-box" id="timer-display">زمان باقی‌مانده: ${duration}:00</div>`;
+                html += `<div class="card"><h2>${data.title}</h2>`;
+                if(data.pdf_url) html += `<a href="${data.pdf_url}" target="_blank" class="pdf-btn">📄 مشاهده فایل PDF آزمون</a>`;
+                
                 data.questions.forEach(q => {
                     html += `<div class="question"><strong>${q.text}</strong>`;
                     q.options.forEach((opt, idx) => {
@@ -55,12 +62,32 @@
                     });
                     html += `</div>`;
                 });
-                html += `<button onclick="submitExam(${id})">پایان و ثبت پاسخ‌ها</button></div>`;
+                html += `<button onclick="submitExam()">پایان و ثبت پاسخ‌ها</button></div>`;
                 document.getElementById('exam-area').innerHTML = html;
+                
+                startTimer(duration * 60); // تبدیل دقیقه به ثانیه
             });
         }
 
-        function submitExam(id) {
+        function startTimer(seconds) {
+            let timeLeft = seconds;
+            timerInterval = setInterval(() => {
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    alert("⏰ زمان آزمون به پایان رسید! پاسخ‌های شما به صورت خودکار ثبت شد.");
+                    submitExam();
+                    return;
+                }
+                timeLeft--;
+                let m = Math.floor(timeLeft / 60);
+                let s = timeLeft % 60;
+                document.getElementById('timer-display').innerText = `زمان باقی‌مانده: ${m}:${s.toString().padStart(2, '0')}`;
+                if (timeLeft < 60) document.getElementById('timer-display').style.background = '#c0392b'; // تغییر رنگ در ثانیه‌های آخر
+            }, 1000);
+        }
+
+        function submitExam() {
+            clearInterval(timerInterval);
             let answers = {};
             currentQuestions.forEach(q => {
                 const selected = document.querySelector(`input[name="q_${q.id}"]:checked`);
@@ -70,7 +97,7 @@
             const fd = new FormData();
             fd.append('answers_json', JSON.stringify(answers));
             
-            fetch(`/api/submit/${id}?token=${token}`, { method: 'POST', body: fd }).then(res => res.json()).then(data => {
+            fetch(`/api/submit/${examId}?token=${token}`, { method: 'POST', body: fd }).then(res => res.json()).then(data => {
                 alert(`آزمون ثبت شد. امتیاز شما: ${data.score}`);
                 window.location.reload();
             });
