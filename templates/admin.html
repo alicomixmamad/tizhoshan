@@ -9,150 +9,119 @@
         * { box-sizing: border-box; font-family: 'Vazirmatn', Tahoma, sans-serif; }
         body { background: #2c3e50; color: white; margin: 0; padding: 20px; }
         .container { max-width: 1100px; margin: 0 auto; }
-        
         h1, h2 { color: #3498db; border-bottom: 1px solid #4a627a; padding-bottom: 10px; }
         .card { background: #34495e; padding: 25px; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
-        
         input, textarea, button, select { padding: 12px; margin: 5px 0; border-radius: 8px; border: none; box-sizing: border-box; font-family: inherit; font-size: 14px; }
-        input[type="text"], textarea, input[type="file"] { width: 100%; background: #fff; color: #333; }
-        textarea { resize: vertical; }
-        
+        input[type="text"], textarea, input[type="file"], input[type="number"] { width: 100%; background: #fff; color: #333; }
         button { background: #3498db; color: white; cursor: pointer; font-weight: bold; width: 100%; transition: 0.3s; border: none; }
-        button:hover { background: #2980b9; transform: translateY(-2px); }
+        button:hover { background: #2980b9; }
         button.success { background: #27ae60; }
-        button.success:hover { background: #219150; }
         button.warning { background: #e67e22; }
-        button.warning:hover { background: #d35400; }
         button.danger { background: #c0392b; padding: 5px 10px; width: auto; font-size: 12px; }
-        button.danger:hover { background: #a93226; }
-        
         .flex-row { display: flex; gap: 15px; flex-wrap: wrap; }
         .flex-row > * { flex: 1; min-width: 200px; }
-        
         .question-list-item { background: #1a252f; padding: 15px; border-radius: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
-        
         table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #2c3e50; border-radius: 8px; overflow: hidden; }
         th, td { padding: 15px; border-bottom: 1px solid #4a627a; text-align: right; }
         th { background: #1a252f; color: #3498db; font-weight: bold; }
-        tr:hover { background: #3d566e; }
-        
         .badge { padding: 5px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; }
-        .badge-success { background: #27ae60; color: white; }
-        .badge-warning { background: #e67e22; color: white; }
+        .badge-success { background: #27ae60; }
+        .badge-warning { background: #e67e22; }
+        
+        /* استایل پنجره جزئیات */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { background: #34495e; padding: 30px; border-radius: 12px; width: 90%; max-width: 800px; max-height: 80vh; overflow-y: auto; }
+        .detail-item { background: #2c3e50; padding: 15px; border-radius: 8px; margin-bottom: 10px; border-right: 5px solid #ccc; }
+        .detail-item.correct { border-right-color: #27ae60; }
+        .detail-item.wrong { border-right-color: #e74c3c; }
+        .detail-q { font-weight: bold; margin-bottom: 8px; }
+        .detail-a { font-size: 14px; margin-bottom: 4px; }
+        .detail-a.user { color: #f1c40f; }
+        .detail-a.correct-ans { color: #2ecc71; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>پنل مدیریت آزمون</h1>
 
-        <!-- بخش ۱: ساخت آزمون و آپلود PDF -->
         <div class="card">
             <h2>1. ایجاد آزمون جدید</h2>
-            <input type="text" id="q-title" placeholder="عنوان آزمون (مثلاً آزمون ریاضی فصل ۱)">
-            <label style="margin-top:15px; display:block; color:#aaa;">آپلود فایل PDF (اختیاری):</label>
-            <input type="file" id="q-pdf" accept=".pdf" style="padding: 8px;">
+            <input type="text" id="q-title" placeholder="عنوان آزمون">
+            <div class="flex-row" style="margin-top:10px;">
+                <div>
+                    <label>زمان آزمون (دقیقه):</label>
+                    <input type="number" id="q-duration" value="10" min="1">
+                </div>
+                <div>
+                    <label>آپلود PDF (اختیاری):</label>
+                    <input type="file" id="q-pdf" accept=".pdf" style="padding: 9px;">
+                </div>
+            </div>
         </div>
 
-        <!-- بخش ۲: افزودن سوالات -->
         <div class="card">
             <h2>2. افزودن سوال</h2>
-            <textarea id="q-text" rows="2" placeholder="متن سوال را اینجا بنویسید..."></textarea>
-            
+            <textarea id="q-text" rows="2" placeholder="متن سوال..."></textarea>
             <div class="flex-row">
                 <input type="text" id="opt-1" placeholder="گزینه ۱">
                 <input type="text" id="opt-2" placeholder="گزینه ۲">
                 <input type="text" id="opt-3" placeholder="گزینه ۳">
                 <input type="text" id="opt-4" placeholder="گزینه ۴">
             </div>
-            
             <div style="margin: 15px 0; display:flex; align-items:center; gap:15px; background: #1a252f; padding: 10px; border-radius: 8px;">
                 <label>گزینه صحیح:</label>
                 <select id="q-correct" style="padding: 8px; border-radius: 5px; flex: 1;">
-                    <option value="0">گزینه ۱</option>
-                    <option value="1">گزینه ۲</option>
-                    <option value="2">گزینه ۳</option>
-                    <option value="3">گزینه ۴</option>
+                    <option value="0">گزینه ۱</option><option value="1">گزینه ۲</option>
+                    <option value="2">گزینه ۳</option><option value="3">گزینه ۴</option>
                 </select>
             </div>
-            
-            <button class="warning" onclick="addQuestion()">➕ افزودن به لیست سوالات</button>
-            
+            <button class="warning" onclick="addQuestion()">➕ افزودن به لیست</button>
             <div id="questions-list" style="margin-top: 20px;"></div>
-            
-            <button class="success" style="margin-top:20px; padding: 15px; font-size: 16px;" onclick="saveQuiz()">💾 ذخیره نهایی آزمون</button>
+            <button class="success" style="margin-top:20px; padding: 15px;" onclick="saveQuiz()">💾 ذخیره نهایی آزمون</button>
         </div>
 
-        <!-- بخش ۳: نتایج دانش‌آموزان -->
         <div class="card">
             <h2>3. نتایج دانش‌آموزان</h2>
             <table>
-                <thead>
-                    <tr>
-                        <th>نام دانش‌آموز</th>
-                        <th>آزمون</th>
-                        <th>نمره خودکار</th>
-                        <th>درست / غلط</th>
-                        <th>وضعیت</th>
-                        <th>عملیات</th>
-                    </tr>
-                </thead>
-                <tbody id="results-table">
-                    <tr><td colspan="6" style="text-align:center;">در حال بارگذاری...</td></tr>
-                </tbody>
+                <thead><tr><th>نام</th><th>آزمون</th><th>نمره</th><th>درست/غلط</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody id="results-table"></tbody>
             </table>
         </div>
     </div>
 
+    <!-- مودال جزئیات -->
+    <div class="modal" id="details-modal">
+        <div class="modal-content">
+            <h2 id="modal-title">جزئیات پاسخ‌ها</h2>
+            <div id="modal-body"></div>
+            <button onclick="closeModal()" style="margin-top:20px; background:#c0392b;">بستن</button>
+        </div>
+    </div>
+
     <script>
-        // ==================== مدیریت توکن و ورود ====================
-        // خواندن توکن از آدرس (برای ورود مخفی ادمین)
         const urlParams = new URLSearchParams(window.location.search);
         let token = urlParams.get('token') || localStorage.getItem('token');
-        
-        if (token) {
-            localStorage.setItem('token', token); // ذخیره توکن
-        } else {
-            window.location.href = '/'; // اگر توکن نبود، به صفحه ورود برود
-        }
+        if (token) localStorage.setItem('token', token);
+        else window.location.href = '/';
 
-        // ==================== مدیریت ساخت سوال ====================
         let tempQuestions = [];
 
         function addQuestion() {
             const text = document.getElementById('q-text').value.trim();
-            const opts = [
-                document.getElementById('opt-1').value.trim(),
-                document.getElementById('opt-2').value.trim(),
-                document.getElementById('opt-3').value.trim(),
-                document.getElementById('opt-4').value.trim()
-            ];
+            const opts = [1,2,3,4].map(i => document.getElementById(`opt-${i}`).value.trim());
             const correct = parseInt(document.getElementById('q-correct').value);
-
-            if (!text || opts.some(o => !o)) {
-                return alert("لطفاً متن سوال و هر ۴ گزینه را پر کنید.");
-            }
-
+            if (!text || opts.some(o => !o)) return alert("همه فیلدها را پر کنید.");
             tempQuestions.push({ id: tempQuestions.length + 1, text: text, options: opts, correct: correct });
-            
-            // پاک کردن فرم
+            [1,2,3,4].forEach(i => document.getElementById(`opt-${i}`).value = '');
             document.getElementById('q-text').value = '';
-            document.getElementById('opt-1').value = '';
-            document.getElementById('opt-2').value = '';
-            document.getElementById('opt-3').value = '';
-            document.getElementById('opt-4').value = '';
-            
             renderList();
         }
 
         function renderList() {
             const list = document.getElementById('questions-list');
-            if (tempQuestions.length === 0) {
-                list.innerHTML = '<p style="text-align:center; color:#888;">هنوز سوالی اضافه نشده است.</p>';
-                return;
-            }
             list.innerHTML = tempQuestions.map((q, i) => `
                 <div class="question-list-item">
-                    <span><strong>${i + 1}.</strong> ${q.text} (پاسخ: گزینه ${q.correct + 1})</span>
+                    <span><strong>${i + 1}.</strong> ${q.text}</span>
                     <button class="danger" onclick="removeQ(${i})">حذف</button>
                 </div>
             `).join('');
@@ -160,103 +129,88 @@
 
         function removeQ(idx) {
             tempQuestions.splice(idx, 1);
-            // آپدیت کردن ID ها
             tempQuestions.forEach((q, i) => q.id = i + 1);
             renderList();
         }
 
         function saveQuiz() {
             const title = document.getElementById('q-title').value.trim();
+            const duration = document.getElementById('q-duration').value;
             const pdfFile = document.getElementById('q-pdf').files[0];
-            
-            if (!title || tempQuestions.length === 0) {
-                return alert("عنوان آزمون و حداقل یک سوال الزامی است.");
-            }
+            if (!title || tempQuestions.length === 0) return alert("عنوان و سوالات الزامی است.");
 
             const fd = new FormData();
-            fd.append('title', title);
-            fd.append('token', token);
+            fd.append('title', title); fd.append('token', token);
+            fd.append('duration', duration);
             fd.append('questions_json', JSON.stringify(tempQuestions));
-            if (pdfFile) {
-                fd.append('pdf_file', pdfFile);
-            }
+            if (pdfFile) fd.append('pdf_file', pdfFile);
 
-            fetch('/api/admin/create_quiz', { method: 'POST', body: fd })
-                .then(res => {
-                    if (res.ok) {
-                        alert("✅ آزمون با موفقیت ساخته شد!");
-                        document.getElementById('q-title').value = '';
-                        document.getElementById('q-pdf').value = '';
-                        tempQuestions = [];
-                        renderList();
-                    } else {
-                        alert("❌ خطا در ساخت آزمون.");
-                    }
-                });
+            fetch('/api/admin/create_quiz', { method: 'POST', body: fd }).then(res => {
+                if (res.ok) {
+                    alert("✅ آزمون ساخته شد!"); tempQuestions = []; renderList();
+                    document.getElementById('q-title').value = ''; document.getElementById('q-pdf').value = '';
+                } else alert("خطا");
+            });
         }
 
-        // ==================== مدیریت نتایج ====================
         function loadResults() {
-            fetch(`/api/admin/results?token=${token}`)
-                .then(res => res.json())
-                .then(data => {
-                    const tbody = document.getElementById('results-table');
-                    if (data.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">هیچ نتیجه‌ای ثبت نشده است.</td></tr>';
-                        return;
-                    }
-                    
-                    tbody.innerHTML = data.map(r => `
-                        <tr>
-                            <td><strong>${r.username}</strong></td>
-                            <td>${r.quiz}</td>
-                            <td style="color: #f1c40f; font-weight: bold;">${r.score}</td>
-                            <td>✅ ${r.correct} / ❌ ${r.wrong}</td>
-                            <td>
-                                ${r.is_approved 
-                                    ? '<span class="badge badge-success">✅ تایید شده</span>' 
-                                    : '<span class="badge badge-warning">⏳ در انتظار</span>'}
-                            </td>
-                            <td>
-                                ${!r.is_approved 
-                                    ? `<button class="warning" style="padding:5px 10px; width:auto; font-size:12px;" onclick="approve(${r.id}, ${r.score})">تایید نمره</button>` 
-                                    : ''}
-                                <button style="padding:5px 10px; width:auto; font-size:12px; background:#3498db;" onclick='showDetails(${JSON.stringify(r.details)})'>جزئیات</button>
-                            </td>
-                        </tr>
-                    `).join('');
-                });
+            fetch(`/api/admin/results?token=${token}`).then(res => res.json()).then(data => {
+                const tbody = document.getElementById('results-table');
+                if (data.length === 0) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">نتیجه‌ای نیست.</td></tr>'; return; }
+                tbody.innerHTML = data.map(r => `
+                    <tr>
+                        <td><strong>${r.username}</strong></td>
+                        <td>${r.quiz}</td>
+                        <td style="color:#f1c40f; font-weight:bold;">${r.score}</td>
+                        <td>✅ ${r.correct} / ❌ ${r.wrong}</td>
+                        <td>${r.is_approved ? '<span class="badge badge-success">تایید شده</span>' : '<span class="badge badge-warning">در انتظار</span>'}</td>
+                        <td>
+                            ${!r.is_approved ? `<button class="warning" style="padding:5px 10px; width:auto; font-size:12px;" onclick="approve(${r.id}, ${r.score})">تایید</button>` : ''}
+                            <button style="padding:5px 10px; width:auto; font-size:12px; background:#3498db;" onclick="showDetails(${r.id})">جزئیات</button>
+                        </td>
+                    </tr>
+                `).join('');
+                // ذخیره دیتا برای استفاده در مودال
+                window.allResults = data;
+            });
         }
 
         function approve(id, currentScore) {
-            const newScore = prompt("نمره نهایی را وارد کنید:", currentScore);
+            const newScore = prompt("نمره نهایی:", currentScore);
             if (newScore !== null && !isNaN(newScore)) {
                 const fd = new FormData();
-                fd.append('result_id', id);
-                fd.append('score', newScore);
-                fd.append('token', token);
-                
-                fetch('/api/admin/approve_result', { method: 'POST', body: fd })
-                    .then(() => loadResults());
+                fd.append('result_id', id); fd.append('score', newScore); fd.append('token', token);
+                fetch('/api/admin/approve_result', { method: 'POST', body: fd }).then(() => loadResults());
             }
         }
 
-        function showDetails(details) {
-            let msg = "📝 جزئیات پاسخ‌های دانش‌آموز:\n\n";
-            details.forEach(d => {
-                msg += `❓ سوال: ${d.question}\n`;
-                msg += `✍️ پاسخ شما: ${d.user_answer}\n`;
-                msg += `✅ پاسخ درست: ${d.correct_answer}\n`;
-                msg += `📊 وضعیت: ${d.is_correct ? '✅ درست' : '❌ غلط'}\n`;
-                msg += "-------------------------\n";
+        function showDetails(resultId) {
+            const result = window.allResults.find(r => r.id === resultId);
+            if (!result) return;
+            
+            const body = document.getElementById('modal-body');
+            body.innerHTML = '';
+            
+            result.details.forEach(d => {
+                const item = document.createElement('div');
+                item.className = `detail-item ${d.is_correct ? 'correct' : 'wrong'}`;
+                item.innerHTML = `
+                    <div class="detail-q">${d.question}</div>
+                    <div class="detail-a user">پاسخ کاربر: ${d.user_answer}</div>
+                    ${!d.is_correct ? `<div class="detail-a correct-ans">پاسخ درست: ${d.correct_answer}</div>` : ''}
+                `;
+                body.appendChild(item);
             });
-            alert(msg);
+            
+            document.getElementById('details-modal').style.display = 'flex';
         }
 
-        // بارگذاری خودکار نتایج هر ۵ ثانیه
+        function closeModal() {
+            document.getElementById('details-modal').style.display = 'none';
+        }
+
         setInterval(loadResults, 5000);
         loadResults();
-        renderList();
     </script>
 </body>
 </html>
